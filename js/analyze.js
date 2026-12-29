@@ -1,13 +1,14 @@
 // Measurement engine. Pure maths without the DOM, so Node can test it.
 // Input is scaled so the pupils are IOD pixels apart, which keeps results independent of photo size.
-import { apply, chroma, deltaE, hue, linearToXyz, toLinear, xyzToLab } from './color.js';
+import { apply, chroma, hue, linearToXyz, toLinear, xyzToLab } from './color.js';
+import { fillDisc, fillPolygon, median } from './geometry.js';
+import { FACE_SKIN, hasAccessory, IOD, skinMetrics } from './skin.js';
 import { SEASONS, seasonById } from './seasons.js';
 
-export const IOD = 140;
+export { IOD };
 
 // Classes of the MediaPipe selfie multiclass segmentation model.
 export const HAIR = 1;
-export const FACE_SKIN = 3;
 
 const REGIONS = {
   forehead: [67, 109, 10, 338, 297, 299, 337, 151, 108, 69],
@@ -19,38 +20,7 @@ const REGIONS = {
 const DISCS = { nose: [[195, 0.09], [5, 0.11]], chin: [[199, 0.15]] };
 
 const clamp = (v, lo = -1, hi = 1) => Math.min(hi, Math.max(lo, v));
-export function median(list) {
-  if (!list.length) return NaN;
-  const s = Float64Array.from(list).sort();
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
 const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
-
-function fillPolygon(points, width, height, visit) {
-  const ys = points.map((p) => p.y);
-  const y0 = Math.max(0, Math.ceil(Math.min(...ys)));
-  const y1 = Math.min(height - 1, Math.floor(Math.max(...ys)));
-  for (let y = y0; y <= y1; y++) {
-    const cuts = [];
-    points.forEach((p, i) => {
-      const q = points[(i + 1) % points.length];
-      if (p.y <= y !== q.y <= y) cuts.push(p.x + ((y - p.y) * (q.x - p.x)) / (q.y - p.y));
-    });
-    cuts.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < cuts.length; k += 2) {
-      for (let x = Math.max(0, Math.ceil(cuts[k])); x <= Math.min(width - 1, cuts[k + 1]); x++) visit(y * width + x);
-    }
-  }
-}
-
-function fillDisc(c, r, width, height, visit) {
-  for (let y = Math.max(0, Math.ceil(c.y - r)); y <= Math.min(height - 1, c.y + r); y++) {
-    for (let x = Math.max(0, Math.ceil(c.x - r)); x <= Math.min(width - 1, c.x + r); x++) {
-      if ((x - c.x) ** 2 + (y - c.y) ** 2 <= r * r) visit(y * width + x);
-    }
-  }
-}
 
 function collectRegions(pts, labels, width, height) {
   const out = {};
@@ -78,31 +48,6 @@ function skinColor(lab, idx) {
   const mad = Math.max(1.5, median(L.map((v) => Math.abs(v - mid))));
   const keep = idx.filter((_, k) => Math.abs(L[k] - mid) < 2.5 * mad);
   return [0, 1, 2].map((c) => median(keep.map((i) => lab[i * 3 + c])));
-}
-
-/** Local mean of L from masked pixels only, so region edges do not leak in. */
-function localMean(lab, idx, mask, width, height, r) {
-  const W = width + 1;
-  const sum = new Float64Array(W * (height + 1));
-  const cnt = new Float64Array(W * (height + 1));
-  for (let y = 0; y < height; y++) {
-    let s = 0;
-    let c = 0;
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      if (mask[i]) { s += lab[i * 3]; c++; }
-      sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + s;
-      cnt[(y + 1) * W + x + 1] = cnt[y * W + x + 1] + c;
-    }
-  }
-  return idx.map((i) => {
-    const x = i % width;
-    const y = (i / width) | 0;
-    const [x0, x1] = [Math.max(0, x - r), Math.min(width, x + r + 1)];
-    const [y0, y1] = [Math.max(0, y - r), Math.min(height, y + r + 1)];
-    const box = (t) => t[y1 * W + x1] - t[y0 * W + x1] - t[y1 * W + x0] + t[y0 * W + x0];
-    return box(sum) / box(cnt);
-  });
 }
 
 function irisColor(lab, pts, width, height) {
@@ -169,8 +114,6 @@ export function stability(skin, hairL, eyeL, sigma, runs = 600) {
   return Object.entries(wins).map(([id, n]) => ({ id, share: n / runs })).sort((a, b) => b.share - a.share);
 }
 
-const level = (v, [low, high]) => (v < low ? 0 : v < high ? 1 : 2);
-
 /**
  * Measures one photo.
  * @param image {data,width,height} RGBA, scaled to IOD
@@ -227,7 +170,8 @@ export function measure(image, pts, labels, { correction = null, cast = 0, hairL
   fault(yaw < 0.6 || yaw > 1.67, 'Your head is turned. A straight-on photo is more reliable.');
   fault(Math.min(roll, 180 - roll) > 15, 'Your head is tilted. Keep it upright for a better reading.');
   if (!regions.forehead.length) warnings.push('Your forehead is covered, so only cheeks and chin were measured.');
-  if (upscale > 1.25) warnings.push('Your face is small in this photo, so texture and dark spots are less reliable.');
+  if (labels && hasAccessory(pts, labels, width, height)) warnings.push('Glasses or another accessory was found. Take it off for the skin reading, because its edges can look like spots.');
+  if (upscale > 2.2) warnings.push('Your face is small in this photo, so small blemishes may be missed. Move closer for the skin reading.');
 
   const hueGap = median(base.map((v) => Math.abs(hue(v) - skin.h)));
   const rough = 1 + 0.25 * faults;
@@ -240,7 +184,7 @@ export function measure(image, pts, labels, { correction = null, cast = 0, hairL
       // Correcting strongly tinted light leaves a larger hue error behind.
       h: Math.hypot(correction ? 4.5 + cast * 0.15 : 7.5, hueGap) * rough,
     },
-    metrics: skinMetrics(lab, regions, color, baseNames, skin, width, height),
+    metrics: skinMetrics({ lab, pts, labels, regions, color, baseNames, skin, width, height }),
   };
 }
 
@@ -275,37 +219,4 @@ export function decide(photos) {
     second: ranked[1] ?? null,
     season: votes.find((v) => seasonById(v.id).family === ranked[0].name).id,
   };
-}
-
-function skinMetrics(lab, regions, color, baseNames, skin, width, height) {
-  const face = [...new Set([...regions.forehead, ...regions.cheekA, ...regions.cheekB, ...regions.chin, ...regions.nose])];
-  const mask = new Uint8Array(width * height);
-  face.forEach((i) => { mask[i] = 1; });
-  // Pixels far darker than skin are usually hair, brows, or glasses frames.
-  const usable = face.filter((i) => lab[i * 3] > skin.L - 22);
-  const wide = localMean(lab, usable, mask, width, height, Math.round(IOD * 0.09));
-  const fine = localMean(lab, usable, mask, width, height, 2);
-
-  const redIdx = usable.filter((i) => lab[i * 3 + 1] > skin.lab[1] + 5 && lab[i * 3] < skin.L + 14);
-  const shineIdx = usable.filter((i) => lab[i * 3] > skin.L + 13 && Math.hypot(lab[i * 3 + 1], lab[i * 3 + 2]) < skin.C * 0.9);
-  const spotIdx = usable.filter((_, k) => fine[k] < wide[k] - 4.5);
-  const cheeks = new Set([...regions.cheekA, ...regions.cheekB]);
-  const rough = [];
-  usable.forEach((i, k) => { if (cheeks.has(i)) rough.push(Math.abs(lab[i * 3] - fine[k])); });
-
-  const pct = (idx) => (idx.length / usable.length) * 100;
-  const tone = median(baseNames.map((k) => deltaE(color[k], skin.lab)));
-  const under = [['cheekA', 'underA'], ['cheekB', 'underB']].filter(([, u]) => color[u]).map(([c, u]) => color[c][0] - color[u][0]);
-  const texture = rough.reduce((s, v) => s + v, 0) / rough.length;
-
-  const make = (id, value, unit, cuts, idx = null) => ({ id, value, unit, cuts, level: level(value, cuts), idx });
-  const list = [
-    make('redness', pct(redIdx), '% area', [8, 22], redIdx),
-    make('shine', pct(shineIdx), '% area', [4, 12], shineIdx),
-    make('spots', pct(spotIdx), '% area', [1.5, 5], spotIdx),
-    make('evenness', tone, 'ΔE', [3, 6]),
-    make('texture', texture, 'ΔL', [0.8, 1.6]),
-  ];
-  if (under.length) list.push(make('undereye', Math.max(0, mean(under)), 'ΔL', [4, 9], [...regions.underA, ...regions.underB]));
-  return list;
 }

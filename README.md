@@ -18,7 +18,8 @@ There is no build step, so the folder can go straight onto static hosting with H
 2. **ML:** MediaPipe selfie multiclass segmentation separates skin, hair, and accessories.
 3. A white paper reference removes the color of the light (Bradford adaptation to D65).
 4. **Formulas:** skin, hair, and eye color in CIELAB become undertone, depth, and clarity, then the nearest season.
-5. The measurement is shifted 600 times by its estimated error to see how stable the season is.
+5. **Skin:** red spots and dark marks are blobs that stand out from the skin right around them (`js/skin.js`). Glare, creases, and facial features are masked.
+6. The measurement is shifted 600 times by its estimated error to see how stable the season is.
 
 ## Limits
 

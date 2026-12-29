@@ -5,7 +5,7 @@ import { FAMILIES, seasonById, SEASONS } from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEWS = ['home', 'calibrate', 'loading', 'result', 'body'];
-const MAX_SIDE = 1600;
+const MAX_SIDE = 2400;
 const MAX_PHOTOS = 5;
 
 const state = { photo: null, point: null, paper: null, face: null, photos: [], result: null, scaled: null, stream: null, colorView: 'home' };
@@ -206,7 +206,7 @@ async function run(paper) {
 
     const face = faces[0];
     const scale = IOD / pupils(face);
-    if (scale > 3.5) return goHome('Your face is too small in this photo. Take one from closer up.');
+    if (scale > 5.5) return goHome('Your face is too small in this photo. Take one from closer up.');
 
     // Crop around the head and normalise its size so results do not depend on photo resolution.
     const xs = face.map((p) => p.x);
@@ -246,6 +246,11 @@ async function run(paper) {
 const word = (v, low, mid, high) => (v < -0.25 ? low : v > 0.25 ? high : mid);
 
 const METRICS = {
+  acne: {
+    name: 'Red spots (likely acne)', levels: ['Few', 'Some', 'Many'],
+    tips: ['A few at most, which is normal.', 'Keep it simple: gentle cleanser, light moisturizer, sunscreen, and no picking. Salicylic acid or benzoyl peroxide can help.', 'Many red spots found. Over-the-counter care may not be enough, so a dermatologist visit is worth it, especially if they hurt or leave scars.'],
+    note: 'small spots redder than the skin right around them.',
+  },
   redness: {
     name: 'Redness', levels: ['Low', 'Medium', 'High'],
     tips: ['Little of your face is redder than your base skin color.', 'Use a gentle cleanser and a fragrance-free moisturizer. Blush is counted here too.', 'Pause scrubs and exfoliants for now. See a doctor if it burns or persists.'],
@@ -256,10 +261,10 @@ const METRICS = {
     tips: ['Almost no oil reflection in this photo.', 'A light gel moisturizer is usually enough.', 'Try a gentle cleanser and a product with niacinamide. Direct light can also read as shine.'],
     note: 'areas reflecting light.',
   },
-  spots: {
-    name: 'Dark spots', levels: ['Few', 'Some', 'Many'],
-    tips: ['Few points are darker than the skin around them.', 'Daily sunscreen helps keep acne marks from getting darker.', 'Start with SPF 30 or higher, then add vitamin C or niacinamide.'],
-    note: 'points darker than the skin around them, including moles and small shadows.',
+  marks: {
+    name: 'Dark marks', levels: ['Few', 'Some', 'Many'],
+    tips: ['A few at most, which is normal.', 'Daily sunscreen helps keep acne marks from getting darker.', 'Start with SPF 30 or higher, then add vitamin C or niacinamide.'],
+    note: 'spots darker than the skin around them. Old acne marks, moles, freckles, and stubble all count.',
   },
   evenness: {
     name: 'Color difference between areas', levels: ['Small', 'Medium', 'Large'],
@@ -331,12 +336,12 @@ function renderResult() {
     meter.setAttribute('aria-hidden', 'true');
     const button = el('button', { type: 'button', className: 'metric', onclick: () => selectMetric(m.id) },
       el('b', { textContent: info.name }),
-      el('span', { textContent: `${info.levels[m.level]} (${m.value.toFixed(1)}${m.unit.startsWith('%') ? '' : ' '}${m.unit})` }),
-      meter, el('small', { textContent: info.tips[m.level] }));
+      el('span', { textContent: `${info.levels[m.level]} (${m.spots ? m.value : m.value.toFixed(1)}${m.unit.startsWith('%') ? '' : ' '}${m.unit})` }),
+      meter, el('small', { textContent: `${m.zone && m.level ? `Mostly on the ${m.zone}. ` : ''}${info.tips[m.level]}` }));
     button.dataset.id = m.id;
     return button;
   }));
-  selectMetric('redness');
+  selectMetric('acne');
 }
 
 function renderSwatches(side, palette, initial) {
@@ -400,12 +405,9 @@ function drawDrape(canvas, hex) {
 }
 
 function selectMetric(id) {
-  const { metrics, regions } = state.photos.at(-1);
+  const { metrics } = state.photos.at(-1);
   const metric = metrics.find((m) => m.id === id);
   document.querySelectorAll('.metric').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
-  const idx = metric.idx ?? (id === 'texture'
-    ? [...regions.cheekA, ...regions.cheekB]
-    : [...regions.forehead, ...regions.cheekA, ...regions.cheekB, ...regions.chin]);
 
   const canvas = $('skin-map');
   canvas.width = state.scaled.width;
@@ -414,13 +416,22 @@ function selectMetric(id) {
   ctx.drawImage(state.scaled, 0, 0);
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   // Blue is the easiest color to tell apart from any skin tone.
-  for (const i of idx) {
+  for (const i of metric.idx ?? []) {
     image.data[i * 4] = image.data[i * 4] * 0.45;
     image.data[i * 4 + 1] = image.data[i * 4 + 1] * 0.45 + 70;
     image.data[i * 4 + 2] = image.data[i * 4 + 2] * 0.45 + 140;
   }
   ctx.putImageData(image, 0, 0);
-  $('map-note').textContent = `Blue: ${METRICS[id].note}`;
+  for (const [color, width] of [['#fff', 6], ['#0b4fd6', 3]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    for (const s of metric.spots ?? []) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  $('map-note').textContent = metric.spots && !metric.spots.length ? 'Nothing found to mark.' : `Blue: ${METRICS[id].note}`;
 }
 
 /* ---------- Camera ---------- */
