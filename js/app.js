@@ -1,7 +1,7 @@
 import { correctPixels, labToHex, lightCast, rgbToLab, samplePaper, whiteCorrection } from './color.js';
 import { decide, IOD, measure } from './analyze.js';
 import { bodyShape, checkMeasurements, CM_PER_INCH, SHAPES } from './body.js';
-import { BASICS, careplan } from './care.js';
+import { BASICS, careplan, SAFETY_SOURCES } from './care.js';
 import { FAMILIES, seasonById, SEASONS } from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -249,7 +249,7 @@ const word = (v, low, mid, high) => (v < -0.25 ? low : v > 0.25 ? high : mid);
 const METRICS = {
   acne: {
     name: 'Red spots (likely acne)', levels: ['Few', 'Some', 'Many'],
-    tips: ['A few at most, which is normal.', 'Keep it simple: gentle cleanser, light moisturizer, sunscreen, and no picking. Salicylic acid or benzoyl peroxide can help.', 'Many red spots found. Over-the-counter care may not be enough, so a dermatologist visit is worth it, especially if they hurt or leave scars.'],
+    tips: ['A few at most, which is normal.', 'Keep it simple: gentle cleanser, light moisturizer, sunscreen, and no picking. Benzoyl peroxide can help.', 'Many red spots found. Over-the-counter care may not be enough, so a dermatologist visit is worth it, especially if they hurt or leave scars.'],
     note: 'small spots redder than the skin right around them.',
   },
   redness: {
@@ -264,7 +264,7 @@ const METRICS = {
   },
   marks: {
     name: 'Dark marks', levels: ['Few', 'Some', 'Many'],
-    tips: ['A few at most, which is normal.', 'Daily sunscreen helps keep acne marks from getting darker.', 'Start with SPF 30 or higher, then add vitamin C or niacinamide.'],
+    tips: ['A few at most, which is normal.', 'Daily sunscreen helps keep acne marks from getting darker.', 'Start with SPF 30 or higher, then add niacinamide or azelaic acid.'],
     note: 'spots darker than the skin around them. Old acne marks, moles, freckles, and stubble all count.',
   },
   evenness: {
@@ -408,22 +408,32 @@ function drawDrape(canvas, hex) {
   ctx.restore();
 }
 
+/** "Sources: a, b" with a link for each. */
+function cite(sources) {
+  const links = sources.flatMap(({ label, url }, i) => [i ? ', ' : '', el('a', { href: url, target: '_blank', rel: 'noopener', textContent: label })]);
+  return el('p', { className: 'fine sources' }, 'Sources: ', ...links);
+}
+
 function renderCare() {
   const { metrics } = state.photos.at(-1);
   const plan = careplan(metrics, { sensitive: $('care-sensitive').checked, pregnant: $('care-pregnant').checked });
   const items = (list) => list.map((t) => el('li', { textContent: t }));
   $('care-lead').textContent = plan.picks.length
     ? 'Chosen from the readings above. Start with the first one, since you may not need the rest.'
-    : 'Nothing in this photo calls for anything extra. The basics below are enough.';
+    : metrics.some((m) => m.level > 0)
+      ? 'No ingredient has good enough evidence for what was found here. Start with the basics below.'
+      : 'Nothing in this photo calls for anything extra. The basics below are enough.';
   $('care-picks').replaceChildren(...plan.picks.map((g) => el('article', {},
-    el('div', {}, el('h3', { textContent: g.name }), el('p', { className: 'dose', textContent: g.dose === 'any' ? 'Any strength' : g.dose })),
+    el('div', {}, el('h3', { textContent: g.name }), el('p', { className: 'dose', textContent: g.dose })),
     el('div', {},
       el('p', {}, el('b', { textContent: `For ${g.reasons.map((r) => CONCERNS[r]).join(', ')}. ` }), g.how),
-      el('p', { className: 'fine', textContent: `On the label: ${g.label}. ${g.evidence}.` })))));
-  $('care-basics').replaceChildren(...BASICS.map((b) => el('li', {}, el('b', { textContent: `${b.name}. ` }), b.why)));
+      el('p', { className: 'fine', textContent: `On the label: ${g.label}. ${g.evidence}.` }),
+      cite(g.sources)))));
+  $('care-basics').replaceChildren(...BASICS.map((b) => el('li', {}, el('b', { textContent: `${b.name}. ` }), b.why, cite(b.sources))));
   $('care-am').replaceChildren(...items(plan.morning));
   $('care-pm').replaceChildren(...items(plan.evening));
   $('care-notes').replaceChildren(...items([...plan.notes, `Avoid ${plan.avoid.join(', ')}.`]));
+  $('care-sources').replaceChildren(cite(SAFETY_SOURCES));
 }
 
 function selectMetric(id) {

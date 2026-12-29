@@ -1,62 +1,78 @@
 // Ingredient suggestions from the skin readings. General skincare information, not treatment.
-// Acne: American Academy of Dermatology guideline 2024 (strong: benzoyl peroxide, topical retinoids; conditional:
-// salicylic acid, azelaic acid; retinoids are not preferred in pregnancy). Pigment: trials of 4-5% niacinamide.
+// Every entry lists the sources that were read for it. An ingredient without a usable source is not suggested.
+// The `helps` weights only rank ingredients for this app; they are a judgment, not a number from the studies.
+
+const pubmed = (id, label) => ({ label, url: `https://pubmed.ncbi.nlm.nih.gov/${id}/` });
+const AAD = 'https://www.aad.org/public/';
+const AAD_ACNE = pubmed(38300170, 'AAD acne guideline, 2024');
+const AAD_SPOTS = { label: 'AAD on dark spots', url: `${AAD}everyday-care/skin-care-secrets/routine/fade-dark-spots` };
+const AAD_RETINOID = { label: 'AAD on retinoids', url: `${AAD}everyday-care/skin-care-secrets/anti-aging/retinoid-retinol` };
+const AAD_WASH = { label: 'AAD acne skin care tips', url: `${AAD}diseases/acne/skin-care/tips` };
+const AAD_DRY = { label: 'AAD dry skin tips', url: `${AAD}everyday-care/skin-care-basics/dry/dermatologists-tips-relieve-dry-skin` };
 
 export const BASICS = [
-  { name: 'Sunscreen, SPF 30 or higher', why: 'Every morning, for every skin type. It keeps marks and redness from getting darker.' },
-  { name: 'Moisturizer with ceramides or glycerin', why: 'Supports the skin barrier, so the other ingredients sting less.' },
-  { name: 'Gentle, fragrance-free cleanser', why: 'Twice a day is enough. Skin that feels tight afterwards means it is too harsh.' },
+  {
+    name: 'Sunscreen, SPF 30 or higher', why: 'Helps prevent new dark marks. Tinted ones with iron oxide protect best against marks.',
+    sources: [AAD_SPOTS],
+  },
+  {
+    name: 'Moisturizer with glycerin, panthenol, or ceramides', why: 'Glycerin and panthenol hydrate the skin and support its barrier. A moisturizer with ceramides and niacinamide also eased irritation from acne treatment in one trial.',
+    sources: [pubmed(18510666, 'Glycerin review, 2008'), pubmed(10965426, 'Panthenol trial, 2000'), pubmed(38299457, 'Ceramide trial, 2024')],
+  },
+  {
+    name: 'Gentle, fragrance-free cleanser', why: 'Up to twice a day, with your fingertips.',
+    sources: [AAD_WASH, AAD_DRY],
+  },
+];
+
+export const SAFETY_SOURCES = [
+  { label: 'AAD on testing products', url: `${AAD}everyday-care/skin-care-secrets/prevent-skin-problems/test-skin-care-products` },
+  AAD_WASH,
+  AAD_DRY,
+  { label: 'FDA on mercury in skin products', url: 'https://www.fda.gov/consumers/consumer-updates/mercury-poisoning-linked-skin-products' },
+  AAD_RETINOID,
 ];
 
 // helps: how well it suits each reading (0 to 3). strong: can irritate, so only one is suggested at a time.
 export const INGREDIENTS = [
   {
     id: 'niacinamide', name: 'Niacinamide', dose: '4 to 5%', label: 'Niacinamide, Nicotinamide', time: 'am',
-    helps: { marks: 3, shine: 3, redness: 2, acne: 1, texture: 1 },
-    how: 'Once a day before moisturizer. Suits most skin and mixes well with other ingredients.',
-    evidence: 'Good evidence for dark marks, limited for acne',
+    helps: { marks: 3, shine: 2, redness: 2, texture: 1 },
+    how: 'Once a day before moisturizer.',
+    evidence: 'Small controlled trials for dark spots, blotchy redness, and texture. For shine, 2% gave mixed results',
+    sources: [pubmed(18492135, '5% trial, 2004'), pubmed(21822427, '4% trial, 2011'), pubmed(16766489, 'Oil trial, 2006')],
   },
   {
     id: 'benzoyl', name: 'Benzoyl peroxide', dose: '2.5%', label: 'Benzoyl Peroxide', time: 'pm', strong: true,
     helps: { acne: 3 },
-    how: 'A thin layer on areas with spots, every other night at first. It bleaches towels, pillowcases, and hijabs.',
-    evidence: 'Strongly recommended for acne',
+    how: 'A thin layer on areas with spots, every other night at first. It can bleach hair and colored fabric, including towels and hijabs.',
+    evidence: 'Strongly recommended for acne. 2.5% worked as well as 10% with less irritation',
+    sources: [
+      AAD_ACNE,
+      pubmed(2948929, 'Strength comparison, 1986'),
+      { label: 'MedlinePlus', url: 'https://medlineplus.gov/druginfo/meds/a601026.html' },
+    ],
   },
   {
-    id: 'salicylic', name: 'Salicylic acid (BHA)', dose: '0.5 to 2%', label: 'Salicylic Acid', time: 'pm', strong: true, pregnancy: false,
-    helps: { acne: 2, shine: 2, texture: 2 },
-    how: 'Two or three nights a week. Skip it if you are allergic to aspirin.',
-    evidence: 'Some evidence for acne',
-  },
-  {
-    id: 'azelaic', name: 'Azelaic acid', dose: '10%', label: 'Azelaic Acid', time: 'am',
+    id: 'azelaic', name: 'Azelaic acid', dose: '10 to 20%', label: 'Azelaic Acid', time: 'am',
     helps: { acne: 2, marks: 2, redness: 3 },
-    how: 'Once a day before moisturizer. A mild tingle at first is common.',
-    evidence: 'Some evidence for acne, and often suits sensitive or darker skin',
+    how: 'Once a day before moisturizer. It can sting or itch at first.',
+    evidence: 'Better than the same cream without it for acne, rosacea, and melasma. Most studies used 15 to 20%, so 10% from a shop may do less',
+    sources: [pubmed(37550898, 'Review of trials, 2023'), pubmed(38734843, '15% trial after acne, 2024'), AAD_ACNE],
   },
   {
-    id: 'retinoid', name: 'Adapalene or retinol', dose: '0.1%', label: 'Adapalene, Retinol', time: 'pm', strong: true, pregnancy: false,
-    helps: { texture: 3, acne: 2, marks: 1 },
-    how: 'A pea-sized amount for the whole face, two nights a week at first. Adapalene needs a prescription in some countries, so ask a pharmacist.',
-    evidence: 'Adapalene is strongly recommended for acne',
+    id: 'adapalene', name: 'Adapalene', dose: '0.1%', label: 'Adapalene', time: 'pm', strong: true, pregnancy: false,
+    helps: { acne: 2, marks: 1 },
+    how: 'A thin layer every other night at first, with sunscreen by day. It needs a prescription in some countries, so ask a pharmacist.',
+    evidence: 'Its group, the topical retinoids, is strongly recommended for acne',
+    sources: [AAD_ACNE, AAD_SPOTS, { label: 'MedlinePlus', url: 'https://medlineplus.gov/druginfo/meds/a604001.html' }],
   },
   {
-    id: 'vitaminc', name: 'Vitamin C', dose: '10 to 15%', label: 'Ascorbic Acid, 3-O-Ethyl Ascorbic Acid', time: 'am',
-    helps: { marks: 2 },
-    how: 'In the morning under sunscreen. Replace it once it turns dark orange.',
-    evidence: 'Limited evidence for dark marks',
-  },
-  {
-    id: 'panthenol', name: 'Panthenol or centella', dose: 'any', label: 'Panthenol, Centella Asiatica Extract, Madecassoside', time: 'pm',
-    helps: { redness: 2 },
-    how: 'Any time skin feels hot, dry, or tight.',
-    evidence: 'Limited evidence, but gentle',
-  },
-  {
-    id: 'caffeine', name: 'Caffeine eye product', dose: 'any', label: 'Caffeine', time: 'am',
-    helps: { undereye: 1 },
-    how: 'A small amount under the eyes in the morning. Expect a slight, temporary effect.',
-    evidence: 'Limited evidence',
+    id: 'retinol', name: 'Retinol', dose: '0.1%', label: 'Retinol', time: 'pm', strong: true, pregnancy: false,
+    helps: { texture: 3, marks: 1 },
+    how: 'A thin layer every other night at first, with sunscreen by day.',
+    evidence: 'One 9-month trial with 48 people found smoother fine lines and more even tone',
+    sources: [pubmed(19648781, '0.1% trial, 2009'), AAD_RETINOID],
   },
 ];
 
@@ -90,16 +106,16 @@ export function careplan(metrics, { sensitive = false, pregnant = false } = {}) 
 
   const at = (time) => picks.filter((p) => p.time === time).map((p) => p.name);
   const notes = [];
-  if (picks.length > 1) notes.push('Add one new product at a time, two weeks apart, so you can tell what helps and what irritates.');
-  if (picks.length) notes.push('Test each product on your inner arm for a few days first. Stop if it burns, swells, or itches.');
+  if (picks.length > 1) notes.push('Add one new product at a time, so you can tell what helps and what irritates.');
+  if (picks.length) notes.push('Test each product on your inner arm twice a day for 7 to 10 days first. Skip it if the skin turns red, itchy, or swollen.');
   if (picks.some((p) => p.strong)) notes.push(`${picks.find((p) => p.strong).name} can dry your skin at first. Use less often if it peels.`);
-  if (pregnant) notes.push('Retinoids and salicylic acid are left out. Check every product with your doctor or midwife.');
+  if (pregnant) notes.push('Retinoids are left out. Check every product with your doctor or midwife.');
   if (calm) notes.push(`Stronger ingredients are left out because ${sensitive ? 'your skin is sensitive' : 'a lot of redness was found'}.`);
   if (levels.acne === 2) notes.push('With this many red spots, see a dermatologist, especially if they hurt or leave scars.');
   const avoid = [];
-  if (levels.redness > 0 || sensitive) avoid.push('fragrance', 'physical scrubs', 'high-alcohol toners');
-  if (levels.acne > 0 || levels.shine === 2) avoid.push('heavy oils such as coconut oil');
-  avoid.push('creams with no ingredient list, or that promise whitening in days (they may contain mercury or steroids)');
+  if (levels.redness > 0 || sensitive) avoid.push('fragrance', 'scrubs', 'products with alcohol');
+  if (levels.acne > 0 || levels.shine === 2) avoid.push('products that are not labeled non-comedogenic');
+  avoid.push('creams with no ingredient list', 'and anything that promises whitening in days (some contain hidden mercury or steroids)');
   return {
     picks, notes, avoid,
     morning: ['Cleanser', ...at('am'), 'Moisturizer', 'Sunscreen'],
