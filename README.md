@@ -8,7 +8,7 @@ Personal color (4 seasons, 12 types) and skin analysis from photos, plus body sh
 node server.mjs
 ```
 
-Open http://localhost:5180. Tests: `node --test test/color.test.mjs test/body.test.mjs`
+Open http://localhost:5180. Tests: `node --test test/*.test.mjs`
 
 There is no build step, so the folder can go straight onto static hosting with HTTPS, such as GitHub Pages.
 
@@ -20,6 +20,10 @@ There is no build step, so the folder can go straight onto static hosting with H
 4. **Formulas:** skin, hair, and eye color in CIELAB become undertone, depth, and clarity, then the nearest season.
 5. **Skin:** red spots and dark marks are blobs that stand out from the skin right around them (`js/skin.js`). Glare, creases, and facial features are masked.
 6. The measurement is shifted 600 times by its estimated error to see how stable the season is.
+
+## Ingredient suggestions
+
+`js/care.js` picks at most three ingredients from the skin readings, with at most one that can irritate. Strong ones are dropped for sensitive or very red skin, and retinoids and salicylic acid for pregnancy. Acne choices follow the AAD 2024 guideline; vitamin C, centella, and caffeine are marked as limited evidence. The rules have not been reviewed by a dermatologist.
 
 ## Limits
 

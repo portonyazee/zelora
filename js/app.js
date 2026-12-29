@@ -1,6 +1,7 @@
 import { correctPixels, labToHex, lightCast, rgbToLab, samplePaper, whiteCorrection } from './color.js';
 import { decide, IOD, measure } from './analyze.js';
 import { bodyShape, checkMeasurements, CM_PER_INCH, SHAPES } from './body.js';
+import { BASICS, careplan } from './care.js';
 import { FAMILIES, seasonById, SEASONS } from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -283,6 +284,8 @@ const METRICS = {
   },
 };
 
+const CONCERNS = { acne: 'red spots', marks: 'dark marks', redness: 'redness', shine: 'shine', texture: 'texture', undereye: 'under-eye darkness' };
+
 function renderResult() {
   const { result } = state;
   const latest = state.photos.at(-1);
@@ -342,6 +345,7 @@ function renderResult() {
     return button;
   }));
   selectMetric('acne');
+  renderCare();
 }
 
 function renderSwatches(side, palette, initial) {
@@ -402,6 +406,24 @@ function drawDrape(canvas, hex) {
     ctx.stroke();
   }
   ctx.restore();
+}
+
+function renderCare() {
+  const { metrics } = state.photos.at(-1);
+  const plan = careplan(metrics, { sensitive: $('care-sensitive').checked, pregnant: $('care-pregnant').checked });
+  const items = (list) => list.map((t) => el('li', { textContent: t }));
+  $('care-lead').textContent = plan.picks.length
+    ? 'Chosen from the readings above. Start with the first one, since you may not need the rest.'
+    : 'Nothing in this photo calls for anything extra. The basics below are enough.';
+  $('care-picks').replaceChildren(...plan.picks.map((g) => el('article', {},
+    el('div', {}, el('h3', { textContent: g.name }), el('p', { className: 'dose', textContent: g.dose === 'any' ? 'Any strength' : g.dose })),
+    el('div', {},
+      el('p', {}, el('b', { textContent: `For ${g.reasons.map((r) => CONCERNS[r]).join(', ')}. ` }), g.how),
+      el('p', { className: 'fine', textContent: `On the label: ${g.label}. ${g.evidence}.` })))));
+  $('care-basics').replaceChildren(...BASICS.map((b) => el('li', {}, el('b', { textContent: `${b.name}. ` }), b.why)));
+  $('care-am').replaceChildren(...items(plan.morning));
+  $('care-pm').replaceChildren(...items(plan.evening));
+  $('care-notes').replaceChildren(...items([...plan.notes, `Avoid ${plan.avoid.join(', ')}.`]));
 }
 
 function selectMetric(id) {
@@ -550,6 +572,7 @@ document.querySelectorAll('[name=unit]').forEach((radio) => radio.addEventListen
 
 /* ---------- Other controls ---------- */
 
+['care-sensitive', 'care-pregnant'].forEach((id) => $(id).addEventListener('change', renderCare));
 $('tab-color').addEventListener('click', () => show(state.colorView));
 $('tab-body').addEventListener('click', () => show('body'));
 
