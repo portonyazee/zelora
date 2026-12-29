@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- connect-src 'self': the browser blocks sending photos to any other server. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Zelora: personal color and skin analysis</title>
+  <meta name="description" content="Find your personal color season and check your skin from a photo, right in your browser.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <button type="button" class="brand" id="brand">Zelora</button>
+    <nav aria-label="Analysis">
+      <button type="button" class="tab" id="tab-color">Color and skin</button>
+      <button type="button" class="tab" id="tab-body">Body shape</button>
+    </nav>
+    <button type="button" class="ghost" id="restart" hidden>Start over</button>
+  </header>
+  <div class="rack" id="rack" aria-hidden="true"></div>
+
+  <main>
+    <section id="view-home" class="view home">
+      <h1 tabindex="-1" id="home-title">Which colors belong on you?</h1>
+      <div class="composer" id="drop">
+        <p class="composer-hint">Drop, paste, or choose a photo of your face</p>
+        <div class="composer-row">
+          <button type="button" class="ghost" id="pick">Choose photo</button>
+          <label class="select">
+            <span>Natural hair</span>
+            <select id="hair">
+              <option value="">Read from photo</option>
+              <option value="16">Black</option>
+              <option value="25">Dark brown</option>
+              <option value="38">Medium brown</option>
+              <option value="58">Light</option>
+            </select>
+          </label>
+          <button type="button" class="primary" id="open-camera">Open camera</button>
+        </div>
+        <input type="file" id="file" accept="image/*" hidden>
+      </div>
+      <div class="actions" id="back-row" hidden><button type="button" class="ghost" id="back">Back to my result</button></div>
+      <p class="error" id="home-error" role="alert" hidden></p>
+      <ul class="tips">
+        <li>Face a window in daylight and switch off warm lamps.</li>
+        <li>No makeup, filters, or beauty mode.</li>
+        <li>Hold plain white paper next to your face.</li>
+        <li>Wearing a hijab or dyed hair? Pick your natural hair color.</li>
+      </ul>
+      <p class="fine">Your photo is processed on this device and never uploaded.</p>
+    </section>
+
+    <section id="view-calibrate" class="view calibrate" hidden>
+      <div>
+        <h1 tabindex="-1">Point to the white paper</h1>
+        <p class="lead">Click a plain part of the paper that isn't shiny. This removes the color of your lighting, and it matters more than anything else for accuracy.</p>
+        <p class="fine">On a keyboard: focus the photo, move the point with the arrow keys, and hold Shift for bigger steps.</p>
+        <p class="picked" id="picked" aria-live="polite"></p>
+        <p class="error" id="calibrate-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" class="primary" id="use-paper" disabled>Analyze with this white</button>
+          <button type="button" class="ghost" id="skip-paper">I have no white paper</button>
+        </div>
+      </div>
+      <div class="stage"><canvas id="photo" tabindex="0" role="application" aria-label="Your photo. Move the reference point with the arrow keys."></canvas></div>
+    </section>
+
+    <section id="view-loading" class="view loading" hidden>
+      <h1 tabindex="-1">Measuring your skin color</h1>
+      <p class="lead" role="status">The first analysis takes longer because the face models have to load.</p>
+      <progress aria-label="Analyzing"></progress>
+    </section>
+
+    <section id="view-result" class="view result" hidden>
+      <div class="verdict">
+        <div>
+          <p class="fine" id="photo-count"></p>
+          <h1 tabindex="-1" id="family"></h1>
+          <p class="lead" id="family-summary"></p>
+          <p id="confidence"></p>
+          <dl class="axes" id="axes"></dl>
+        </div>
+        <div>
+          <h2 id="season-name"></h2>
+          <p class="lead" id="season-summary"></p>
+          <ul class="warnings" id="warnings" aria-label="Notes about your photo"></ul>
+          <div class="actions"><button type="button" class="primary" id="add-photo">Add another photo</button></div>
+          <p class="fine">Two or three photos in different daylight give a steadier result.</p>
+        </div>
+      </div>
+
+      <section class="drape" aria-labelledby="drape-title">
+        <h2 id="drape-title">Try the fabric</h2>
+        <p class="lead">Watch your face, not the fabric. A good color makes skin look even and softens shadows. If the comparison side looks better on you, trust your eyes.</p>
+        <div class="drape-pair">
+          <figure><canvas id="drape-good"></canvas><figcaption id="cap-good"></figcaption></figure>
+          <figure><canvas id="drape-bad"></canvas><figcaption id="cap-bad"></figcaption></figure>
+        </div>
+        <h3>Your palette</h3>
+        <div class="swatches" id="swatches-good" role="group" aria-label="Your palette"></div>
+        <h3 id="bad-title"></h3>
+        <div class="swatches" id="swatches-bad" role="group" aria-labelledby="bad-title"></div>
+      </section>
+
+      <section class="style-notes" aria-label="Style suggestions"><dl id="style-notes"></dl></section>
+
+      <section class="skin" aria-labelledby="skin-title">
+        <div class="skin-photo">
+          <div class="stage"><canvas id="skin-map" role="img" aria-label="Measured area of your face"></canvas></div>
+          <p class="fine" id="map-note" aria-live="polite"></p>
+        </div>
+        <div>
+          <h2 id="skin-title">Your skin in this photo</h2>
+          <p class="lead">Select a reading to see where it was measured.</p>
+          <div class="metrics" id="metrics"></div>
+          <p class="fine">These are estimates from a photo, not a diagnosis. See a dermatologist about a changing mole, a sore that won't heal, or painful acne.</p>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-body" class="view body" hidden>
+      <div class="body-form">
+        <h1 tabindex="-1">What shape are you dressing?</h1>
+        <p class="lead">Three tape measurements, no body photo. Loose clothes and camera angles make photos unreliable for this.</p>
+        <form id="body-form" novalidate>
+          <fieldset class="units">
+            <legend>Unit</legend>
+            <label><input type="radio" name="unit" value="cm" checked> cm</label>
+            <label><input type="radio" name="unit" value="in"> inches</label>
+          </fieldset>
+          <label class="field" for="bust">Bust <small id="hint-bust">Around the fullest part, tape level.</small>
+            <input id="bust" name="bust" inputmode="decimal" autocomplete="off" aria-describedby="hint-bust body-error"></label>
+          <label class="field" for="waist">Waist <small id="hint-waist">The narrowest part, breathing out normally.</small>
+            <input id="waist" name="waist" inputmode="decimal" autocomplete="off" aria-describedby="hint-waist body-error"></label>
+          <label class="field" for="hips">Hips <small id="hint-hips">Around the fullest part, feet together.</small>
+            <input id="hips" name="hips" inputmode="decimal" autocomplete="off" aria-describedby="hint-hips body-error"></label>
+          <p class="error" id="body-error" role="alert" hidden></p>
+          <button type="submit" class="primary">Find my shape</button>
+        </form>
+        <p class="fine">Your measurements stay on this page and are gone when you close it.</p>
+      </div>
+      <div class="body-result">
+        <p class="lead" id="body-empty">Your shape and fit notes will appear here.</p>
+        <div id="body-out" hidden>
+          <div class="figure" id="figure"></div>
+          <h2 id="shape-name" tabindex="-1"></h2>
+          <p class="lead" id="shape-summary"></p>
+          <p id="shape-near"></p>
+          <ul class="fit" id="shape-tips"></ul>
+          <p id="shape-color"></p>
+          <p class="fine">Cut-offs follow a <a href="https://en.wikipedia.org/wiki/Female_body_shape#Categorisation_in_fashion_industry" target="_blank" rel="noopener">clothing-industry study of women's bodies in the US</a>, so they may fit other bodies less well. This describes clothing fit, not health.</p>
+        </div>
+      </div>
+    </section>
+
+    <details class="method">
+      <summary>How Zelora works, and how far to trust it</summary>
+      <div class="method-body">
+        <p>Two machine learning models run in your browser. One finds 478 points on your face, the other separates skin from hair, glasses, and fabric. Zelora then measures the color of your skin, hair, and eyes and compares them with each season using fixed formulas.</p>
+        <p>The undertone midpoint comes from <a href="https://eprints.whiterose.ac.uk/id/eprint/100718/" target="_blank" rel="noopener">skin measurements of 960 people</a>. The skin readings use our own cut-offs, which have not been clinically tested.</p>
+        <p>Seasons are partly a matter of opinion. In <a href="https://theses.liacs.nl/pdf/2025-2026-DinhNNatascha.pdf" target="_blank" rel="noopener">published research</a>, the best model agreed with human experts 55% of the time on four seasons and 32% on twelve. Zelora has not been tested against experts yet, so treat the season as a starting point and the fabric test as the decider.</p>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="camera" aria-labelledby="camera-title">
+    <h2 id="camera-title">Take a photo</h2>
+    <div class="stage"><video id="video" playsinline muted></video></div>
+    <p class="fine" id="camera-status" role="status"></p>
+    <div class="actions">
+      <button type="button" class="primary" id="shoot" disabled>Take photo</button>
+      <button type="button" class="ghost" id="close-camera">Cancel</button>
+    </div>
+  </dialog>
+</body>
+</html>
