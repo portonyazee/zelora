@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advise, guideLayout } from '../js/guide.js';
+import { advise, guideLayout, guideShape } from '../js/guide.js';
 
 const LIGHT = { room: 120, face: 150 };
 /** A face as a cross of five landmarks; size 1 fills the oval as intended. */
@@ -16,10 +16,13 @@ function face({ oval }, { size = 1, dx = 0, turn = 0, tilt = 0 } = {}) {
 
 test('oval and paper stay inside the picture and never overlap', () => {
   for (const [w, h] of [[1280, 720], [640, 480], [1920, 1440], [1440, 1920], [720, 1280], [480, 640]]) {
-    const { oval, paper } = guideLayout(w, h);
-    assert.ok(oval.cx - oval.rx >= 0 && oval.cy - oval.ry >= 0 && oval.cy + oval.ry <= h);
-    assert.ok(paper.x > oval.cx + oval.rx && paper.x + paper.w <= w && paper.y + paper.h <= h);
-    assert.ok(paper.w >= 0.1 * w);
+    for (const withPaper of [false, true]) {
+      const { oval, paper } = guideLayout(w, h, withPaper);
+      assert.ok(oval.cx - oval.rx >= 0 && oval.cy - oval.ry >= 0 && oval.cy + oval.ry <= h);
+      assert.ok(!/NaN|undefined/.test(Object.values(guideShape(oval, h)).join()));
+      assert.equal(Boolean(paper), withPaper);
+      if (paper) assert.ok(paper.y > oval.cy + oval.ry && paper.x >= 0 && paper.x + paper.w <= w && paper.y + paper.h <= h && paper.h > 0.1 * h);
+    }
   }
 });
 

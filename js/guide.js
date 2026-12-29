@@ -1,15 +1,30 @@
-// Camera guide: where the head and paper should go, and what to change. No DOM, so Node can test it.
+// Camera guide: where the head and the optional paper should go, and what to change. No DOM, so Node can test it.
 const FACE_IN_OVAL = 0.76; // Hairline to chin as a share of the oval height; the rest is hair.
 const FACE_DROP = 0.12; // The face sits below the oval center because hair fills the top.
 
-/** Head oval and paper box in video pixels. The oval shrinks on portrait video so the paper still fits beside it. */
-export function guideLayout(width, height) {
-  const ry = Math.min(0.43 * height, (0.32 * width) / 0.74);
-  const rx = 0.74 * ry;
-  const oval = { cx: width / 2, cy: height * 0.48, rx, ry };
-  const x = oval.cx + rx + 0.02 * width;
-  const w = Math.min(0.75 * rx, 0.98 * width - x);
-  return { oval, paper: { x, y: oval.cy - 0.1 * ry, w, h: 1.3 * w } };
+/**
+ * Where the head goes, in video pixels. With paper the head moves up to leave room for a sheet under the chin,
+ * where it gets the same light as the face.
+ */
+export function guideLayout(width, height, withPaper = false) {
+  const ry = Math.min((withPaper ? 0.34 : 0.43) * height, (0.36 * width) / 0.74);
+  const oval = { cx: width / 2, cy: height * (withPaper ? 0.4 : 0.48), rx: 0.74 * ry, ry };
+  if (!withPaper) return { oval, paper: null };
+  const y = oval.cy + 1.04 * ry;
+  const h = Math.min(0.98 * height - y, 0.95 * oval.rx);
+  const w = 1.4 * h;
+  return { oval, paper: { x: oval.cx - w / 2, y, w, h } };
+}
+
+/** SVG paths for the head, and for the neck and shoulders. */
+export function guideShape({ cx, cy, rx, ry }, height) {
+  const p = (x, y) => `${(cx + x * rx).toFixed(1)} ${(cy + y * ry).toFixed(1)}`;
+  const floor = (x) => `${(cx + x * rx).toFixed(1)} ${height}`;
+  return {
+    head: `M${p(0, -1)}C${p(0.62, -1)} ${p(1, -0.66)} ${p(0.98, -0.1)}C${p(0.97, 0.3)} ${p(0.82, 0.62)} ${p(0.5, 0.85)}`
+      + `C${p(0.24, 1.03)} ${p(-0.24, 1.03)} ${p(-0.5, 0.85)}C${p(-0.82, 0.62)} ${p(-0.97, 0.3)} ${p(-0.98, -0.1)}C${p(-1, -0.66)} ${p(-0.62, -1)} ${p(0, -1)}Z`,
+    body: `M${floor(-2.3)}C${p(-2.2, 1.35)} ${p(-0.66, 1.36)} ${p(-0.6, 0.77)}M${p(0.6, 0.77)}C${p(0.66, 1.36)} ${p(2.2, 1.35)} ${floor(2.3)}`,
+  };
 }
 
 /**
@@ -17,7 +32,7 @@ export function guideLayout(width, height) {
  * @param pts face landmarks in video pixels, or null when no face was found
  * @param light {room, face} mean brightness from 0 to 255
  */
-export function advise(pts, light, { oval }) {
+export function advise(pts, light, { oval, paper }) {
   // Both must be low: a dark face alone can simply be deep skin in good light.
   if (light.room < 50 && (light.face ?? 0) < 60) return { ok: false, text: 'It looks too dark. Face a window or a lamp.' };
   if (!pts) return { ok: false, text: 'Put your face inside the outline.' };
@@ -33,5 +48,5 @@ export function advise(pts, light, { oval }) {
   const roll = Math.abs(Math.atan2(pts[454].y - pts[234].y, pts[454].x - pts[234].x) * 180) / Math.PI;
   if (Math.min(roll, 180 - roll) > 10) return { ok: false, text: 'Keep your head upright.' };
   if (light.face > 240) return { ok: false, text: 'It looks too bright. Step out of direct light.' };
-  return { ok: true, text: 'Good position. Hold the paper next to your face and take the photo.' };
+  return { ok: true, text: paper ? 'Good position. Keep the paper under your chin and take the photo.' : 'Good position. Take the photo.' };
 }

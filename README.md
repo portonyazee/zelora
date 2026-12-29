@@ -29,7 +29,9 @@ Checked against PubMed abstracts and AAD, FDA, and MedlinePlus pages in December
 
 ## Camera guide
 
-`js/guide.js` places a head outline and a paper box over the live video and names one thing to fix at a time: light, distance, position, or angle. It uses the same face model as the analysis, on this device. The outline is dashed until the position is good. The photo button always works.
+`js/guide.js` places a head and shoulders outline over the live video and names one thing to fix at a time: light, distance, position, or angle. It uses the same face model as the analysis, on this device. The photo button always works.
+
+White paper is optional. Without it the photo is analyzed directly and the result is labeled a rough guess. With it, the guide shows a sheet under the chin, where it gets the same light as the face, and that spot is preselected for the user to confirm.
 
 ## Limits
 
@@ -43,7 +45,9 @@ Checked against PubMed abstracts and AAD, FDA, and MedlinePlus pages in December
 
 - White page: the season colors are the subject, so nothing else competes with them.
 - Fabric rack: the strips are the real palettes, and the result page shows only the user's own.
-- Neutral grey behind photos: a colored background shifts how skin color is perceived.
+- White behind the face in the results: the segmentation model removes the room, so wall and curtain colors do not influence how skin looks. This is for display only; the measurements use the original photo. A white backdrop added afterwards cannot correct the lighting, only real paper in the photo can.
+- Outline shaped like a person, not an oval: head and shoulders show where to stand without reading.
+- Small 6 px corners: the interface follows the cut fabric strips instead of pill buttons.
 - Grok-like single input: requested by the owner. Dials ENERGY 2 / RHYTHM 2 / MOTION 1.
 - System font: easy to read and loads nothing from outside.
 - The name is plain text until there is a final logo.

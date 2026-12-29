@@ -2,15 +2,16 @@ import { correctPixels, labToHex, lightCast, rgbToLab, samplePaper, whiteCorrect
 import { decide, IOD, measure } from './analyze.js';
 import { bodyShape, checkMeasurements, CM_PER_INCH, SHAPES } from './body.js';
 import { BASICS, careplan, SAFETY_SOURCES } from './care.js';
-import { advise, guideLayout } from './guide.js';
+import { advise, guideLayout, guideShape } from './guide.js';
 import { FAMILIES, seasonById, SEASONS } from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEWS = ['home', 'calibrate', 'loading', 'result', 'body'];
 const MAX_SIDE = 2400;
 const MAX_PHOTOS = 5;
+const BACKGROUND = 0; // Class of the segmentation model.
 
-const state = { photo: null, point: null, paper: null, face: null, photos: [], result: null, scaled: null, stream: null, colorView: 'home' };
+const state = { photo: null, point: null, paper: null, photos: [], result: null, scaled: null, portrait: null, stream: null, colorView: 'home' };
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -85,7 +86,13 @@ async function loadFile(file) {
 
 /* ---------- Calibration ---------- */
 
-function startCalibration(canvas) {
+const CALIBRATE = {
+  pick: ['Point to the white paper', $('calibrate-lead').textContent],
+  found: ['Is the circle on your paper?', 'If it is, continue. If not, click a plain part of the paper that isn\'t shiny.'],
+};
+
+/** @param guess where the camera guide expects the paper; used only if that spot can pass as white paper */
+function startCalibration(canvas, guess) {
   Object.assign(state, { photo: canvas, point: null, paper: null });
   $('photo').width = canvas.width;
   $('photo').height = canvas.height;
@@ -93,6 +100,16 @@ function startCalibration(canvas) {
   $('use-paper').disabled = true;
   setError('calibrate-error', '');
   drawPicker();
+  if (guess) {
+    pickPaper(guess.x, guess.y);
+    if (!state.paper) {
+      state.point = null;
+      setError('calibrate-error', '');
+      $('picked').textContent = 'No point selected yet.';
+      drawPicker();
+    }
+  }
+  [$('calibrate-title').textContent, $('calibrate-lead').textContent] = CALIBRATE[state.paper ? 'found' : 'pick'];
   show('calibrate');
 }
 
@@ -175,6 +192,41 @@ function segment(segmenter, canvas) {
   return labels.length === canvas.width * canvas.height ? labels : null;
 }
 
+/** Copy of the photo with everything behind the person turned white, like the backdrop in a draping studio. For display only. */
+function onWhite(source, labels) {
+  const out = canvasFrom(source, source.width, source.height);
+  if (!labels) return out;
+  const { width, height } = out;
+  const mask = el('canvas', { width, height });
+  const maskCtx = mask.getContext('2d');
+  const image = maskCtx.createImageData(width, height);
+  labels.forEach((label, i) => { image.data.fill(255, i * 4, i * 4 + 3); image.data[i * 4 + 3] = label === BACKGROUND ? 255 : 0; });
+  maskCtx.putImageData(image, 0, 0);
+  // Shrinking and enlarging the mask softens its edge around hair.
+  const soft = canvasFrom(mask, width, height, Math.max(width, height) / 3);
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(soft, 0, 0, width, height);
+  return out;
+}
+
+const DRAPE_WIDTH = 640;
+
+/** Head and shoulders for the fabric test, with the scale and chin position the fabric is drawn from. */
+function drapePortrait(photo, face, segmenter) {
+  const unit = pupils(face);
+  const w = unit * 4.4;
+  const top = face[10].y - unit * 0.9;
+  const s = DRAPE_WIDTH / w;
+  const canvas = el('canvas', { width: DRAPE_WIDTH, height: Math.round((face[152].y + unit * 1.7 - top) * s) });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo, (w / 2 - (face[234].x + face[454].x) / 2) * s, -top * s, photo.width * s, photo.height * s);
+  return { canvas: onWhite(canvas, segment(segmenter, canvas)), unit: unit * s, chin: (face[152].y - top) * s };
+}
+
 /** The fabric test needs the corrected photo too, otherwise the lighting skews the comparison. */
 function correctedPhoto(paper) {
   if (!paper) return state.photo;
@@ -223,18 +275,18 @@ async function run(paper) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(state.photo, x0, y0, w, h, 0, 0, scaled.width, scaled.height);
 
+    const labels = segment(segmenter, scaled);
     const measured = measure(
       ctx.getImageData(0, 0, scaled.width, scaled.height),
       face.map((p) => ({ x: (p.x - x0) * scale, y: (p.y - y0) * scale })),
-      segment(segmenter, scaled),
+      labels,
       { correction: paper && whiteCorrection(paper), cast: paper ? lightCast(paper) : 0, hairL: $('hair').value ? Number($('hair').value) : null, upscale: scale },
     );
     if (faces.length > 1) measured.warnings.push('More than one face was found. The largest one was analyzed.');
     state.photos = [...state.photos, measured].slice(-MAX_PHOTOS);
     state.result = decide(state.photos);
-    state.face = face;
-    state.scaled = scaled;
-    state.shown = correctedPhoto(paper);
+    state.scaled = onWhite(scaled, labels);
+    state.portrait = drapePortrait(correctedPhoto(paper), face, segmenter);
     renderResult();
     show('result');
   } catch (error) {
@@ -365,24 +417,13 @@ function renderSwatches(side, palette, initial) {
 }
 
 function drawDrape(canvas, hex) {
-  const { shown: photo, face } = state;
-  const unit = pupils(face);
-  const chin = face[152];
-  const cx = (face[234].x + face[454].x) / 2;
-  const w = unit * 4.4;
-  const top = face[10].y - unit * 0.9;
-  const h = chin.y + unit * 1.7 - top;
-  canvas.width = 640;
-  canvas.height = Math.round((640 * h) / w);
-  const s = 640 / w;
+  const { canvas: portrait, unit: u, chin: cy } = state.portrait;
+  canvas.width = portrait.width;
+  canvas.height = portrait.height;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#7d7d7d';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(photo, (w / 2 - cx) * s, -top * s, photo.width * s, photo.height * s);
+  ctx.drawImage(portrait, 0, 0);
 
-  const u = unit * s;
-  const mid = 320;
-  const cy = (chin.y - top) * s;
+  const mid = DRAPE_WIDTH / 2;
   const cloth = new Path2D();
   cloth.moveTo(-10, cy + u * 0.75);
   cloth.quadraticCurveTo(mid - u * 1.3, cy + u * 0.35, mid - u * 0.95, cy - u * 0.05);
@@ -477,25 +518,30 @@ function stopCamera() {
   $('guide').toggleAttribute('hidden', true);
 }
 
-/** Draws the head outline and paper box over the video, in video pixels. */
+const layoutNow = () => guideLayout($('video').videoWidth, $('video').videoHeight, $('has-paper').checked);
+
+/** Draws the head and paper guide over the video, in video pixels. */
 function drawGuide() {
   const { videoWidth: w, videoHeight: h } = $('video');
   if (!state.stream || !w || !$('camera').open) return;
-  const { oval, paper } = guideLayout(w, h);
+  const { oval, paper } = layoutNow();
+  const { head, body } = guideShape(oval, h);
   const svg = $('guide');
   const set = (selector, attrs) => svg.querySelectorAll(selector).forEach((n) => Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)));
-  svg.parentElement.style.aspectRatio = `${w} / ${h}`;
+  svg.parentElement.style.setProperty('--ratio', w / h);
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.toggleAttribute('hidden', false);
-  set('ellipse', oval);
-  set('rect', { x: paper.x, y: paper.y, width: paper.w, height: paper.h });
-  set('.shade', {
-    d: `M0 0H${w}V${h}H0ZM${oval.cx - oval.rx} ${oval.cy}a${oval.rx} ${oval.ry} 0 1 0 ${2 * oval.rx} 0a${oval.rx} ${oval.ry} 0 1 0 ${-2 * oval.rx} 0Z`
-      + `M${paper.x} ${paper.y}h${paper.w}v${paper.h}h${-paper.w}Z`,
-  });
+  set('#shade, #cutout-all', { width: w, height: h });
+  set('.head', { d: head });
+  set('.body', { d: body });
+  // One shape for the clear area: the two sides of the body joined into one, plus the head.
+  set('.head.body', { d: head + body.replace(/M(?!.*M)/, 'L') });
+  $('sheet').toggleAttribute('hidden', !paper);
+  if (!paper) return;
+  set('#sheet rect', { x: paper.x, y: paper.y, width: paper.w, height: paper.h });
   // Text is sized on screen, not in video pixels.
   const unit = Math.max(w / svg.clientWidth, h / svg.clientHeight);
-  set('text', { x: paper.x + paper.w / 2, y: paper.y + paper.h + 18 * unit, 'font-size': 14 * unit });
+  set('text', { x: paper.x + paper.w / 2, y: paper.y + paper.h / 2, 'font-size': 14 * unit });
 }
 
 function brightness(ctx, width, height, face) {
@@ -534,7 +580,7 @@ async function coach(stream) {
     ctx.drawImage(video, 0, 0, small.width, small.height);
     const width = (f) => Math.abs(f[454].x - f[234].x);
     const face = landmarker.detect(small).faceLandmarks.sort((a, b) => width(b) - width(a))[0];
-    const tip = advise(face?.map((p) => ({ x: p.x * w, y: p.y * h })), brightness(ctx, small.width, small.height, face), guideLayout(w, h));
+    const tip = advise(face?.map((p) => ({ x: p.x * w, y: p.y * h })), brightness(ctx, small.width, small.height, face), layoutNow());
     // Shown only when two checks agree, so the text does not flicker.
     if (tip.text === last && $('camera-status').textContent !== tip.text) {
       $('camera-status').textContent = tip.text;
@@ -558,7 +604,7 @@ async function openCamera() {
     $('video').srcObject = stream;
     await $('video').play();
     $('shoot').disabled = false;
-    $('camera-status').textContent = 'Fit your head inside the outline and hold white paper in the box.';
+    $('camera-status').textContent = 'Fit your head and shoulders inside the outline.';
     $('guide').classList.remove('ok');
     drawGuide();
     coach(stream).catch(console.error);
@@ -577,9 +623,17 @@ async function openCamera() {
 $('shoot').addEventListener('click', () => {
   const video = $('video');
   const canvas = canvasFrom(video, video.videoWidth, video.videoHeight);
+  const { paper } = layoutNow();
   $('camera').close();
-  startCalibration(canvas);
+  if (paper) {
+    const s = canvas.width / video.videoWidth;
+    startCalibration(canvas, { x: (paper.x + paper.w / 2) * s, y: (paper.y + paper.h / 2) * s });
+  } else {
+    Object.assign(state, { photo: canvas, point: null, paper: null });
+    run(null);
+  }
 });
+$('has-paper').addEventListener('change', drawGuide);
 $('video').addEventListener('resize', drawGuide); // The picture changes shape when a phone is turned.
 window.addEventListener('resize', drawGuide);
 $('camera').addEventListener('close', stopCamera);

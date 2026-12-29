@@ -48,7 +48,7 @@
       <ul class="tips">
         <li>Face a window in daylight and switch off warm lamps.</li>
         <li>No makeup, filters, or beauty mode.</li>
-        <li>Hold plain white paper next to your face.</li>
+        <li>Got plain white paper? Hold it under your chin for truer color.</li>
         <li>Wearing a hijab or dyed hair? Pick your natural hair color.</li>
       </ul>
       <p class="fine">Your photo is processed on this device and never uploaded.</p>
@@ -56,14 +56,14 @@
 
     <section id="view-calibrate" class="view calibrate" hidden>
       <div>
-        <h1 tabindex="-1">Point to the white paper</h1>
-        <p class="lead">Click a plain part of the paper that isn't shiny. This removes the color of your lighting, and it matters more than anything else for accuracy.</p>
+        <h1 tabindex="-1" id="calibrate-title">Point to the white paper</h1>
+        <p class="lead" id="calibrate-lead">Click a plain part of the paper that isn't shiny. This removes the color of your lighting, and it helps accuracy more than anything else.</p>
         <p class="fine">On a keyboard: focus the photo, move the point with the arrow keys, and hold Shift for bigger steps.</p>
         <p class="picked" id="picked" aria-live="polite"></p>
         <p class="error" id="calibrate-error" role="alert" hidden></p>
         <div class="actions">
           <button type="button" class="primary" id="use-paper" disabled>Analyze with this white</button>
-          <button type="button" class="ghost" id="skip-paper">I have no white paper</button>
+          <button type="button" class="ghost" id="skip-paper">Continue without paper</button>
         </div>
       </div>
       <div class="stage"><canvas id="photo" tabindex="0" role="application" aria-label="Your photo. Move the reference point with the arrow keys."></canvas></div>
@@ -191,13 +191,15 @@
     <div class="stage">
       <video id="video" playsinline muted></video>
       <svg id="guide" aria-hidden="true" hidden>
-        <path class="shade" fill-rule="evenodd"/>
-        <ellipse class="halo"/><ellipse class="line"/>
-        <rect class="halo"/><rect class="line"/>
-        <text text-anchor="middle">Paper</text>
+        <defs><mask id="cutout"><rect id="cutout-all" fill="#fff"/><path class="head body" fill="#000"/></mask></defs>
+        <rect id="shade" mask="url(#cutout)"/>
+        <path class="body halo"/><path class="body line"/>
+        <path class="head halo"/><path class="head line"/>
+        <g id="sheet"><rect/><text text-anchor="middle" dominant-baseline="central">White paper</text></g>
       </svg>
     </div>
     <p id="camera-status" role="status"></p>
+    <label class="check"><input type="checkbox" id="has-paper"> <span>I have white paper <small>Optional. It cancels out the color of your lighting.</small></span></label>
     <div class="actions">
       <button type="button" class="primary" id="shoot" disabled>Take photo</button>
       <button type="button" class="ghost" id="close-camera">Cancel</button>
