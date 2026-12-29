@@ -27,6 +27,10 @@ There is no build step, so the folder can go straight onto static hosting with H
 
 Checked against PubMed abstracts and AAD, FDA, and MedlinePlus pages in December 2026 (abstracts, not full papers). Left out after checking: salicylic acid (limited evidence for acne, with stronger options available), vitamin C (some evidence for dark marks, but the best strength is unknown and other options rank higher), centella (no usable trial for facial redness), and caffeine (mostly small or combined-product studies). The ranking weights and the once-a-day or every-other-night schedules are cautious choices, and the rules have not been reviewed by a dermatologist.
 
+## Camera guide
+
+`js/guide.js` places a head outline and a paper box over the live video and names one thing to fix at a time: light, distance, position, or angle. It uses the same face model as the analysis, on this device. The outline is dashed until the position is good. The photo button always works.
+
 ## Limits
 
 - Not validated against expert draping. The percentage shown is stability, not accuracy.

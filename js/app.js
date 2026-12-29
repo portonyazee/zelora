@@ -2,6 +2,7 @@ import { correctPixels, labToHex, lightCast, rgbToLab, samplePaper, whiteCorrect
 import { decide, IOD, measure } from './analyze.js';
 import { bodyShape, checkMeasurements, CM_PER_INCH, SHAPES } from './body.js';
 import { BASICS, careplan, SAFETY_SOURCES } from './care.js';
+import { advise, guideLayout } from './guide.js';
 import { FAMILIES, seasonById, SEASONS } from './seasons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -473,6 +474,75 @@ function stopCamera() {
   state.stream = null;
   $('video').srcObject = null;
   $('shoot').disabled = true;
+  $('guide').toggleAttribute('hidden', true);
+}
+
+/** Draws the head outline and paper box over the video, in video pixels. */
+function drawGuide() {
+  const { videoWidth: w, videoHeight: h } = $('video');
+  if (!state.stream || !w || !$('camera').open) return;
+  const { oval, paper } = guideLayout(w, h);
+  const svg = $('guide');
+  const set = (selector, attrs) => svg.querySelectorAll(selector).forEach((n) => Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)));
+  svg.parentElement.style.aspectRatio = `${w} / ${h}`;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.toggleAttribute('hidden', false);
+  set('ellipse', oval);
+  set('rect', { x: paper.x, y: paper.y, width: paper.w, height: paper.h });
+  set('.shade', {
+    d: `M0 0H${w}V${h}H0ZM${oval.cx - oval.rx} ${oval.cy}a${oval.rx} ${oval.ry} 0 1 0 ${2 * oval.rx} 0a${oval.rx} ${oval.ry} 0 1 0 ${-2 * oval.rx} 0Z`
+      + `M${paper.x} ${paper.y}h${paper.w}v${paper.h}h${-paper.w}Z`,
+  });
+  // Text is sized on screen, not in video pixels.
+  const unit = Math.max(w / svg.clientWidth, h / svg.clientHeight);
+  set('text', { x: paper.x + paper.w / 2, y: paper.y + paper.h + 18 * unit, 'font-size': 14 * unit });
+}
+
+function brightness(ctx, width, height, face) {
+  const { data } = ctx.getImageData(0, 0, width, height);
+  const at = (i) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+  let room = 0;
+  let n = 0;
+  for (let i = 0; i < data.length; i += 64) { room += at(i); n++; }
+  // Forehead, both cheeks, and nose.
+  const spots = face?.filter((_, i) => [151, 117, 346, 5].includes(i)).filter((p) => p.x >= 0 && p.x < 1 && p.y >= 0 && p.y < 1);
+  return {
+    room: room / n,
+    face: spots?.length ? spots.reduce((s, p) => s + at((Math.floor(p.y * height) * width + Math.floor(p.x * width)) * 4), 0) / spots.length : null,
+  };
+}
+
+/** Checks the live picture a few times a second. The photo button never waits for this. */
+async function coach(stream) {
+  let landmarker;
+  try {
+    ({ landmarker } = await getModels());
+  } catch (error) {
+    console.error(error);
+    return; // The outline and the first instruction still work.
+  }
+  const small = el('canvas');
+  const ctx = small.getContext('2d', { willReadFrequently: true });
+  let last = '';
+  while (state.stream === stream) {
+    const started = performance.now();
+    const video = $('video');
+    const { videoWidth: w, videoHeight: h } = video;
+    const scale = Math.min(1, 480 / Math.max(w, h));
+    small.width = Math.round(w * scale);
+    small.height = Math.round(h * scale);
+    ctx.drawImage(video, 0, 0, small.width, small.height);
+    const width = (f) => Math.abs(f[454].x - f[234].x);
+    const face = landmarker.detect(small).faceLandmarks.sort((a, b) => width(b) - width(a))[0];
+    const tip = advise(face?.map((p) => ({ x: p.x * w, y: p.y * h })), brightness(ctx, small.width, small.height, face), guideLayout(w, h));
+    // Shown only when two checks agree, so the text does not flicker.
+    if (tip.text === last && $('camera-status').textContent !== tip.text) {
+      $('camera-status').textContent = tip.text;
+      $('guide').classList.toggle('ok', tip.ok);
+    }
+    last = tip.text;
+    await new Promise((r) => setTimeout(r, Math.max(200, 2 * (performance.now() - started))));
+  }
 }
 
 async function openCamera() {
@@ -488,7 +558,10 @@ async function openCamera() {
     $('video').srcObject = stream;
     await $('video').play();
     $('shoot').disabled = false;
-    $('camera-status').textContent = 'Look straight at the camera with white paper next to your face.';
+    $('camera-status').textContent = 'Fit your head inside the outline and hold white paper in the box.';
+    $('guide').classList.remove('ok');
+    drawGuide();
+    coach(stream).catch(console.error);
   } catch (error) {
     if (!$('camera').open) return;
     stopCamera();
@@ -507,6 +580,8 @@ $('shoot').addEventListener('click', () => {
   $('camera').close();
   startCalibration(canvas);
 });
+$('video').addEventListener('resize', drawGuide); // The picture changes shape when a phone is turned.
+window.addEventListener('resize', drawGuide);
 $('camera').addEventListener('close', stopCamera);
 $('close-camera').addEventListener('click', () => $('camera').close());
 $('open-camera').addEventListener('click', openCamera);
