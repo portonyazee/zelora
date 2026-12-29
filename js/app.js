@@ -1,7 +1,7 @@
 import { correctPixels, labToHex, lightCast, rgbToLab, samplePaper, whiteCorrection } from './color.js';
 import { decide, IOD, measure } from './analyze.js';
 import { bodyShape, checkMeasurements, CM_PER_INCH, SHAPES } from './body.js';
-import { BASICS, careplan, SAFETY_SOURCES } from './care.js';
+import { ACOG, BASICS, careChanges, careplan, SAFETY_SOURCES } from './care.js';
 import { advise, guideLayout, guideShape } from './guide.js';
 import { FAMILIES, seasonById, SEASONS } from './seasons.js';
 
@@ -458,7 +458,9 @@ function cite(sources) {
 
 function renderCare() {
   const { metrics } = state.photos.at(-1);
-  const plan = careplan(metrics, { sensitive: $('care-sensitive').checked, pregnant: $('care-pregnant').checked });
+  const opts = { sensitive: $('care-sensitive').checked, pregnant: $('care-pregnant').checked };
+  const plan = careplan(metrics, opts);
+  $('care-change').replaceChildren(...careChanges(metrics, opts).map((text) => el('p', { textContent: text })));
   const items = (list) => list.map((t) => el('li', { textContent: t }));
   $('care-lead').textContent = plan.picks.length
     ? 'Chosen from the readings above. Start with the first one, since you may not need the rest.'
@@ -470,7 +472,9 @@ function renderCare() {
     el('div', {},
       el('p', {}, el('b', { textContent: `For ${g.reasons.map((r) => CONCERNS[r]).join(', ')}. ` }), g.how),
       el('p', { className: 'fine', textContent: `On the label: ${g.label}. ${g.evidence}.` }),
-      cite(g.sources)))));
+      ...(opts.sensitive ? [el('p', { className: 'personal' }, el('b', { textContent: 'Sensitive skin. ' }), g.ifSensitive)] : []),
+      ...(opts.pregnant ? [el('p', { className: 'personal' }, el('b', { textContent: 'Pregnancy. ' }), g.ifPregnant)] : []),
+      cite(opts.pregnant ? [...g.sources, ACOG] : g.sources)))));
   $('care-basics').replaceChildren(...BASICS.map((b) => el('li', {}, el('b', { textContent: `${b.name}. ` }), b.why, cite(b.sources))));
   $('care-am').replaceChildren(...items(plan.morning));
   $('care-pm').replaceChildren(...items(plan.evening));

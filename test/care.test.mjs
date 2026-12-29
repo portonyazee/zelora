@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BASICS, careplan, INGREDIENTS, SAFETY_SOURCES } from '../js/care.js';
+import { ACOG, BASICS, careChanges, careplan, INGREDIENTS, SAFETY_SOURCES } from '../js/care.js';
 
 const IDS = ['acne', 'marks', 'redness', 'shine', 'evenness', 'texture', 'undereye'];
 const plan = (levels, opts) => careplan(IDS.map((id) => ({ id, level: levels[id] || 0 })), opts);
@@ -29,13 +29,26 @@ test('safety rules hold for every combination of readings', () => {
       if (opts.sensitive || levels.redness === 2) assert.ok(!p.picks.some((g) => g.strong));
       if (opts.pregnant) assert.ok(!ids(p).includes('retinol') && !ids(p).includes('adapalene'));
       assert.equal(p.morning.at(-1), 'Sunscreen');
-      p.picks.forEach((g) => assert.ok(g.reasons.length));
+      p.picks.forEach((g) => {
+        assert.ok(g.reasons.length);
+        if (opts.sensitive) assert.ok(g.ifSensitive, g.id);
+        if (opts.pregnant) assert.ok(g.ifPregnant, g.id);
+      });
+      assert.equal(careChanges(IDS.map((id) => ({ id, level: levels[id] })), opts).length, Object.keys(opts).length);
     }
   }
 });
 
+test('each ticked box says what it changed', () => {
+  const say = (levels, opts) => careChanges(IDS.map((id) => ({ id, level: levels[id] || 0 })), opts).join();
+  assert.match(say({ texture: 2 }, { pregnant: true }), /Retinol taken out/);
+  assert.match(say({ shine: 1 }, { sensitive: true }), /stays the same/);
+  assert.match(say({ shine: 1 }, { pregnant: true }), /stays the same/);
+  assert.match(say({}, { pregnant: true }), /nothing to take out/);
+});
+
 test('every suggestion links to a source', () => {
-  for (const { sources } of [...INGREDIENTS, ...BASICS, { sources: SAFETY_SOURCES }]) {
+  for (const { sources } of [...INGREDIENTS, ...BASICS, { sources: [...SAFETY_SOURCES, ACOG] }]) {
     assert.ok(sources.length);
     sources.forEach((s) => assert.ok(s.label && s.url.startsWith('https://')));
   }

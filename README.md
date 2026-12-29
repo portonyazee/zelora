@@ -25,6 +25,8 @@ There is no build step, so the folder can go straight onto static hosting with H
 
 `js/care.js` picks at most three ingredients from the skin readings, with at most one that can irritate. Strong ones are dropped for sensitive or very red skin, and retinoids for pregnancy. Every ingredient, basic, and safety note carries its sources in the code, and the site shows them as links.
 
+Ticking sensitive skin or pregnancy always says what changed, including when nothing did, and adds a line to each ingredient. Pregnancy lines follow the ACOG list.
+
 Checked against PubMed abstracts and AAD, FDA, and MedlinePlus pages in December 2026 (abstracts, not full papers). Left out after checking: salicylic acid (limited evidence for acne, with stronger options available), vitamin C (some evidence for dark marks, but the best strength is unknown and other options rank higher), centella (no usable trial for facial redness), and caffeine (mostly small or combined-product studies). The ranking weights and the once-a-day or every-other-night schedules are cautious choices, and the rules have not been reviewed by a dermatologist.
 
 ## Camera guide

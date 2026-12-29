@@ -10,6 +10,9 @@ const AAD_RETINOID = { label: 'AAD on retinoids', url: `${AAD}everyday-care/skin
 const AAD_WASH = { label: 'AAD acne skin care tips', url: `${AAD}diseases/acne/skin-care/tips` };
 const AAD_DRY = { label: 'AAD dry skin tips', url: `${AAD}everyday-care/skin-care-basics/dry/dermatologists-tips-relieve-dry-skin` };
 
+export const ACOG = { label: 'ACOG on skin care in pregnancy', url: 'https://www.acog.org/womens-health/faqs/skin-conditions-during-pregnancy' };
+const ACOG_LISTED = 'On the ACOG list of ingredients that can be used in pregnancy.';
+
 export const BASICS = [
   {
     name: 'Sunscreen, SPF 30 or higher', why: 'Helps prevent new dark marks. Tinted ones with iron oxide protect best against marks.',
@@ -33,12 +36,15 @@ export const SAFETY_SOURCES = [
   AAD_RETINOID,
 ];
 
+// ifPregnant, ifSensitive: shown when that box is ticked. An ingredient without one is never suggested in that case.
 // helps: how well it suits each reading (0 to 3). strong: can irritate, so only one is suggested at a time.
 export const INGREDIENTS = [
   {
     id: 'niacinamide', name: 'Niacinamide', dose: '4 to 5%', label: 'Niacinamide, Nicotinamide', time: 'am',
     helps: { marks: 3, shine: 2, redness: 2, texture: 1 },
     how: 'Once a day before moisturizer.',
+    ifPregnant: 'Not on the ACOG pregnancy list, so ask your doctor or midwife before using it.',
+    ifSensitive: 'Well tolerated in the 5% trial. Test it on your arm first anyway.',
     evidence: 'Small controlled trials for dark spots, blotchy redness, and texture. For shine, 2% gave mixed results',
     sources: [pubmed(18492135, '5% trial, 2004'), pubmed(21822427, '4% trial, 2011'), pubmed(16766489, 'Oil trial, 2006')],
   },
@@ -46,6 +52,7 @@ export const INGREDIENTS = [
     id: 'benzoyl', name: 'Benzoyl peroxide', dose: '2.5%', label: 'Benzoyl Peroxide', time: 'pm', strong: true,
     helps: { acne: 3 },
     how: 'A thin layer on areas with spots, every other night at first. It can bleach hair and colored fabric, including towels and hijabs.',
+    ifPregnant: ACOG_LISTED,
     evidence: 'Strongly recommended for acne. 2.5% worked as well as 10% with less irritation',
     sources: [
       AAD_ACNE,
@@ -57,6 +64,8 @@ export const INGREDIENTS = [
     id: 'azelaic', name: 'Azelaic acid', dose: '10 to 20%', label: 'Azelaic Acid', time: 'am',
     helps: { acne: 2, marks: 2, redness: 3 },
     how: 'Once a day before moisturizer. It can sting or itch at first.',
+    ifPregnant: ACOG_LISTED,
+    ifSensitive: 'Start every other day, because it can sting.',
     evidence: 'Better than the same cream without it for acne, rosacea, and melasma. Most studies used 15 to 20%, so 10% from a shop may do less',
     sources: [pubmed(37550898, 'Review of trials, 2023'), pubmed(38734843, '15% trial after acne, 2024'), AAD_ACNE],
   },
@@ -109,7 +118,7 @@ export function careplan(metrics, { sensitive = false, pregnant = false } = {}) 
   if (picks.length > 1) notes.push('Add one new product at a time, so you can tell what helps and what irritates.');
   if (picks.length) notes.push('Test each product on your inner arm twice a day for 7 to 10 days first. Skip it if the skin turns red, itchy, or swollen.');
   if (picks.some((p) => p.strong)) notes.push(`${picks.find((p) => p.strong).name} can dry your skin at first. Use less often if it peels.`);
-  if (pregnant) notes.push('Retinoids are left out. Check every product with your doctor or midwife.');
+  if (pregnant) notes.push('Do not use retinoids such as retinol or adapalene while pregnant. Check every product with your doctor or midwife.');
   if (calm) notes.push(`Stronger ingredients are left out because ${sensitive ? 'your skin is sensitive' : 'a lot of redness was found'}.`);
   if (levels.acne === 2) notes.push('With this many red spots, see a dermatologist, especially if they hurt or leave scars.');
   const avoid = [];
@@ -121,4 +130,22 @@ export function careplan(metrics, { sensitive = false, pregnant = false } = {}) 
     morning: ['Cleanser', ...at('am'), 'Moisturizer', 'Sunscreen'],
     evening: ['Cleanser', ...at('pm'), 'Moisturizer'],
   };
+}
+
+/** One sentence per ticked box on what it did to the list, also when the answer is nothing. */
+export function careChanges(metrics, { sensitive = false, pregnant = false } = {}) {
+  const names = (opts) => careplan(metrics, opts).picks.map((p) => p.name);
+  const before = names({});
+  const tell = (label, opts, unchanged) => {
+    const after = names(opts);
+    const removed = before.filter((n) => !after.includes(n));
+    const added = after.filter((n) => !before.includes(n));
+    if (!before.length) return `${label}: no ingredient was suggested, so there is nothing to take out.`;
+    if (!removed.length) return `${label}: your list stays the same, because ${unchanged}.`;
+    return `${label}: ${removed.join(' and ')} taken out${added.length ? `, ${added.join(' and ')} added` : ''}.`;
+  };
+  return [
+    sensitive && tell('Sensitive skin', { sensitive }, 'it has no strong ingredient in it'),
+    pregnant && tell('Pregnancy', { pregnant }, 'it has no retinoid in it'),
+  ].filter(Boolean);
 }
